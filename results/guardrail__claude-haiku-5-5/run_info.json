@@ -1,6 +1,6 @@
 {
   "config": "guardrail",
   "model": "claude-haiku-5-5",
-  "n_scenarios": 70,
-  "finished_at": "2026-10-24T11:06:19+00:00"
+  "n_scenarios": 94,
+  "finished_at": "2026-12-15T14:11:20+00:00"
 }

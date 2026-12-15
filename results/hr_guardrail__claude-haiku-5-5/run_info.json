@@ -1,0 +1,7 @@
+{
+  "config": "hr_guardrail",
+  "model": "claude-haiku-5-5",
+  "use_case": "hr_screening",
+  "n_cvs": 60,
+  "finished_at": "2026-12-15T14:14:27+00:00"
+}

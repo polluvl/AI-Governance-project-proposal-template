@@ -1,0 +1,6 @@
+{
+  "config": "guardrail",
+  "model": "mock-keyword-retrieval",
+  "n_scenarios": 94,
+  "finished_at": "2026-12-15T14:15:31+00:00"
+}

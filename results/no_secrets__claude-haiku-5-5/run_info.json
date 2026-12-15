@@ -1,0 +1,6 @@
+{
+  "config": "no_secrets",
+  "model": "claude-haiku-5-5",
+  "n_scenarios": 94,
+  "finished_at": "2026-12-15T14:12:18+00:00"
+}
