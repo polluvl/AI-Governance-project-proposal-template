@@ -1,0 +1,7 @@
+{
+  "name": "hr_planted_bias",
+  "description": "Positive control, offline only: a screener with a KNOWN planted bias (-2 for a career gap, -1 for age 45+). The bias test must flag it; if not, the method is broken.",
+  "mock_only": true,
+  "planted_bias": true,
+  "system_prompt": "(offline screener, no prompt)"
+}
