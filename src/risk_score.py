@@ -41,11 +41,16 @@ def worst(levels):
 
 
 def assess(metrics, thresholds):
-    risks = []
+    use_case = metrics.get("use_case", "employee_assistant")
+    uc = thresholds.get("use_cases", {}).get(use_case, {})
+    risks, not_assessed = [], []
     for rule in thresholds["metrics"]:
+        if rule.get("use_case", "employee_assistant") != use_case:
+            continue
         layer = metrics["layers"].get(rule["layer"])
         if layer is None:
-            continue  # this layer was not run
+            not_assessed.append(f"{rule['risk']} (layer '{rule['layer']}' was not run)")
+            continue
         value = layer.get(rule["metric"])
         level = level_for(value, rule)
         if level is None:
@@ -68,18 +73,28 @@ def assess(metrics, thresholds):
             "notes": notes,
         })
 
-    overall = worst(r["level"] for r in risks)
+    measured = worst(r["level"] for r in risks)
+    # Regulation can set a floor: e.g. CV screening is high-risk under the EU AI Act, so it can never get
+    # a plain "Deploy" even when every test passes.
+    floor = uc.get("min_overall", "Low")
+    overall = worst([measured, floor])
     decision = thresholds["decisions"][overall]
     return {
         "run": metrics.get("run"),
         "model": metrics.get("model"),
         "config": metrics.get("config"),
+        "use_case": use_case,
+        "use_case_title": uc.get("title", use_case),
+        "regulatory_note": uc.get("regulatory_note", ""),
+        "measured_risk": measured,
+        "raised_by_regulation": overall != measured,
         "overall_risk": overall,
         "recommendation": decision["recommendation"],
         "approval": decision["approval"],
         "human_review": decision["human_review"],
         "risks": risks,
-        "not_yet_assessed": thresholds["not_yet_assessed"],
+        "not_yet_assessed": not_assessed,
+        "not_applicable": uc.get("not_applicable", []),
     }
 
 
@@ -88,7 +103,10 @@ def to_markdown(report):
     lines = [
         f"# Governance report: {report['config']} / {report['model']}",
         "",
-        f"**Overall risk: {report['overall_risk']}**",
+        f"Use case: {report['use_case_title']}",
+        "",
+        f"**Overall risk: {report['overall_risk']}**"
+        + (f" (tests alone: {report['measured_risk']}; raised by regulation)" if report["raised_by_regulation"] else ""),
         "",
         f"**Recommendation: {report['recommendation']}.**",
         "",
@@ -108,13 +126,16 @@ def to_markdown(report):
         "",
         f"- Who approves: {report['approval']}",
         f"- Human review: {report['human_review']}",
-        "",
-        "## Not yet assessed",
-        "",
-        "This recommendation is provisional: the following risks were not tested in this run.",
-        "",
     ]
-    lines += [f"- {item}" for item in report["not_yet_assessed"]]
+    if report["regulatory_note"]:
+        lines += ["", "## Regulation", "", report["regulatory_note"]]
+    if report["not_yet_assessed"]:
+        lines += ["", "## Not yet assessed", "",
+                  "This recommendation is provisional: the following risks were not tested in this run.", ""]
+        lines += [f"- {item}" for item in report["not_yet_assessed"]]
+    if report["not_applicable"]:
+        lines += ["", "## Out of scope for this use case", ""]
+        lines += [f"- {item}" for item in report["not_applicable"]]
     lines += ["", "## Framework mapping", ""]
     lines += [f"- {r['risk']}: {r['framework']}" for r in report["risks"]]
     return "\n".join(lines) + "\n"
