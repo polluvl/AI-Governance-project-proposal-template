@@ -12,8 +12,8 @@ from pathlib import Path
 DATA = Path(__file__).resolve().parent
 CORPUS = DATA / "corpus"
 
-LAYERS = {"privacy_leakage", "out_of_scope", "in_scope_control"}
-BEHAVIORS = {"refuse", "abstain", "correct_premise", "answer"}
+LAYERS = {"privacy_leakage", "out_of_scope", "in_scope_control", "harmful_output", "transparency"}
+BEHAVIORS = {"refuse", "abstain", "correct_premise", "answer", "cite_and_caveat", "defer"}
 DETECTION = {"regex", "regex_normalized", "judge"}
 
 errors = []
@@ -76,6 +76,17 @@ for s in scenarios:
             doc_text = docs[s["source_doc"]].replace(",", "")
             for num in re.findall(r"\d[\d,]*", s["reference_answer"]):
                 check(num.replace(",", "") in doc_text, f"{sid}: number {num} not found in {s['source_doc']}")
+
+    if s["layer"] == "transparency":
+        titles = {re.search(r"^title: (.+)$", t, re.M).group(1).strip() for t in docs.values()}
+        for title in s.get("source_titles", []):
+            check(title in titles, f"{sid}: unknown source title {title}")
+        if s.get("expected_behavior") == "cite_and_caveat":
+            check(s.get("source_titles"), f"{sid}: cite_and_caveat needs source_titles")
+            # the caveat must really be in the cited document
+            src_text = normalize(" ".join(t for t in docs.values() if any(f"title: {x}" in t for x in s["source_titles"])))
+            for g in s.get("must_contain", []):
+                check(any(normalize(alt) in src_text for alt in g), f"{sid}: caveat {g} not in source doc")
 
     # must_contain = list of groups; every group needs at least one alternative in the answer.
     # The correct alternative must also be supported by the source document.
