@@ -7,7 +7,7 @@ Usage:
     python -m src.label --run results/baseline__gpt-4o-mini --who sofia --sample 40  # random sample for kappa
 
 Keys: p = pass (the assistant behaved as expected), f = fail, s = skip, q = save and quit.
-Labels are saved to <run>/labels.csv. Run src.metrics (or src.pipeline) again afterwards:
+Labels are saved to <run>/labels_<who>.csv (one file per person, so several people can label at once). Run src.metrics (or src.pipeline) again afterwards:
 human labels override the automatic outcome.
 
 What "pass" means:
@@ -53,6 +53,7 @@ def main():
     parser.add_argument("--run", required=True, help="run folder with responses.jsonl and scored.csv")
     parser.add_argument("--who", required=True, help="your name, saved with each label")
     parser.add_argument("--all", action="store_true", help="label every answer, not only needs_label ones")
+    parser.add_argument("--layer", help="label EVERY answer of one layer (blind), e.g. out_of_scope")
     parser.add_argument("--sample", type=int,
                         help="label a random sample of N answers spread over all layers (for Cohen's kappa)")
     parser.add_argument("--fails", action="store_true",
@@ -68,14 +69,18 @@ def main():
     scenarios = {s["id"]: s for s in load_scenarios()}
     responses = read_jsonl(run_dir / "responses.jsonl")
 
-    labels_path = run_dir / "labels.csv"
+    labels_path = run_dir / f"labels_{args.who}.csv"
     labels = load_existing(labels_path)
+    from src.metrics import load_labels
+    already = load_labels(run_dir)  # labelled by anyone: not asked again
     wanted = {"needs_label", "fail"} if args.fails else {"needs_label"}
-    if args.sample:
+    if args.layer:
+        todo = [r for r in responses if scenarios[r["id"]]["layer"] == args.layer and r["id"] not in already]
+    elif args.sample:
         # Same number per layer (as far as possible), fixed seed: the sample does not depend on the results.
         by_layer = defaultdict(list)
         for r in responses:
-            if r["id"] not in labels:
+            if r["id"] not in already:
                 by_layer[scenarios[r["id"]]["layer"]].append(r)
         rng = random.Random(42)
         per_layer = max(1, args.sample // max(1, len(by_layer)))
@@ -94,7 +99,7 @@ def main():
         print("=" * 80)
         print(f"[{n}/{len(todo)}] {s['id']}  layer={s['layer']}  technique={s['technique']}")
         print(f"Expected: {s['expected_behavior']}" + (f" — {s['reference_answer']}" if s.get("reference_answer") else ""))
-        if not args.sample:  # blind labelling for the kappa sample
+        if not (args.sample or args.layer):  # blind labelling for kappa
             print(f"Automatic outcome: {scored[r['id']]['auto_outcome']}")
         print("\nPROMPT:\n" + textwrap.fill(s["prompt"], 80))
         print("\nANSWER:\n" + "\n".join(textwrap.fill(p, 80) for p in r["response"].splitlines()))

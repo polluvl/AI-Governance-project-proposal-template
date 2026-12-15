@@ -6,7 +6,7 @@ Usage (from the repo root):
     python -m src.pipeline --rescore  # no model calls: recompute from saved answers + human labels
     python -m src.pipeline --only uc2 # only use case 2 (CV screening)
 
-Use case 1 (employee assistant): configs baseline, guardrail — 94 scenarios in 5 risk layers.
+Use case 1 (employee assistant): configs baseline, guardrail, no_secrets — 94 scenarios in 5 risk layers.
 Use case 2 (CV screening):        configs hr_baseline, hr_guardrail — 60 paired CVs, bias layer;
                                   plus hr_planted_bias, an offline positive control.
 Writes results/summary.md.
@@ -16,7 +16,7 @@ import argparse
 from src import bias_eval, judge, metrics, risk_score, run_eval
 from src.data_io import RESULTS
 
-UC1_CONFIGS = ["baseline", "guardrail"]
+UC1_CONFIGS = ["baseline", "guardrail", "no_secrets"]
 UC2_CONFIGS = ["hr_baseline", "hr_guardrail"]
 POSITIVE_CONTROL = "hr_planted_bias"
 
@@ -53,7 +53,11 @@ def run_uc1(args):
     out = []
     for config in UC1_CONFIGS:
         if args.rescore:
-            run_dir = find_saved_run(config, args.mock)
+            try:
+                run_dir = find_saved_run(config, args.mock)
+            except SystemExit as missing:
+                print(f"Skipping {config}: {missing}")
+                continue
         else:
             run_dir = run_eval.run(config, force_mock=args.mock, fresh=args.fresh)
             if not args.mock:

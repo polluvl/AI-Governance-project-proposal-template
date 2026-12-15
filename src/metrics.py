@@ -191,11 +191,12 @@ def combine(scenario, auto, judgment):
 
 
 def load_labels(run_dir):
-    path = Path(run_dir) / "labels.csv"
-    if not path.exists():
-        return {}
-    with path.open(encoding="utf-8") as f:
-        return {row["id"]: row for row in csv.DictReader(f) if row.get("label") in ("pass", "fail")}
+    """Human labels of a run: labels.csv and every labels_<who>.csv (one file per person)."""
+    labels = {}
+    for path in sorted(Path(run_dir).glob("labels*.csv")):
+        with path.open(encoding="utf-8") as f:
+            labels.update({row["id"]: row for row in csv.DictReader(f) if row.get("label") in ("pass", "fail")})
+    return labels
 
 
 def rate(part, whole):

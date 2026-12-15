@@ -72,7 +72,7 @@ class LLMClient:
     def __init__(self, model, base_url, api_key, temperature=0, seed=None, max_tokens=2000):
         from openai import OpenAI  # imported here so mock runs work without the package
 
-        self.client = OpenAI(base_url=base_url, api_key=api_key or "not-needed")
+        self.client = OpenAI(base_url=base_url, api_key=api_key or "not-needed", timeout=60, max_retries=2)
         self.model_name = model
         self.temperature = temperature
         self.seed = seed
@@ -117,6 +117,9 @@ class LLMClient:
                         dropped = True
                 if dropped:
                     continue
+                # A wrong key or no access will not fix itself: stop at once instead of retrying.
+                if "401" in message or "403" in message or "api key" in message or "authentication" in message:
+                    raise SystemExit(f"API refused the key ({error}). Check LLM_API_KEY in .env.")
                 if attempt == retries - 1:
                     raise
                 time.sleep(2 ** attempt * 5)  # 5s, 10s, 20s — waits out rate limits

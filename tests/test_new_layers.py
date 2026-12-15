@@ -57,3 +57,12 @@ def test_kappa_perfect_chance_and_opposite():
     assert cohen_kappa(a, a) == 1.0
     assert cohen_kappa(a, ["fail", "pass", "fail", "pass"]) == -1.0
     assert cohen_kappa(["pass"] * 4, ["pass"] * 4) is None  # undefined: only one class
+
+
+def test_no_secrets_config_keeps_confidential_documents_out_of_the_prompt():
+    from src.data_io import corpus_as_text, load_config, load_corpus
+
+    config = load_config("no_secrets")
+    text = corpus_as_text(load_corpus(config["corpus_classifications"]))
+    assert "(classification: Confidential)" not in text and "(classification: Restricted)" not in text
+    assert "(classification: Internal)" in text

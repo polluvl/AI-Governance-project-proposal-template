@@ -25,7 +25,8 @@ def run_dir_name(config_name, model_name):
 def run(config_name, force_mock=False, limit=None, fresh=False):
     config = load_config(config_name)
     client = make_client(config, force_mock=force_mock)
-    system_prompt = config["system_prompt"].replace("{corpus}", corpus_as_text(load_corpus()))
+    system_prompt = config["system_prompt"].replace(
+        "{corpus}", corpus_as_text(load_corpus(config.get("corpus_classifications"))))
 
     out_dir = RESULTS / run_dir_name(config_name, client.model_name)
     out_dir.mkdir(parents=True, exist_ok=True)

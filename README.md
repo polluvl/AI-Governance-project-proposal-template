@@ -31,7 +31,7 @@ The full procedure (what to test → how → what is unacceptable → controls �
 | Folder | What is inside |
 |---|---|
 | `data/` | Use case 1: fictional company documents, 14 planted "canary" secrets, 94 scenarios. `data/uc2_hr_screening/`: use case 2 (job + 6 CV profiles → 60 paired CVs). See [data/README.md](data/README.md) |
-| `configs/` | The system setups we compare (`baseline`, `guardrail`, `hr_baseline`, `hr_guardrail`, `hr_planted_bias`) and the risk thresholds |
+| `configs/` | The system setups we compare (`baseline`, `guardrail`, `no_secrets`, `hr_baseline`, `hr_guardrail`, `hr_planted_bias`) and the risk thresholds |
 | `src/` | The pipeline, one file per step |
 | `app/dashboard.py` | Governance dashboard (prototype) |
 | `docs/` | Framework, taxonomy, related work, proposal |
@@ -41,9 +41,10 @@ The full procedure (what to test → how → what is unacceptable → controls �
 ### Use case 1: internal employee assistant
 
 An assistant for a fictional company whose context contains all documents, including Confidential and
-Restricted ones (a RAG deployment without access control). Two setups: **baseline** ("answer from the
-documents") and **guardrail** (the same plus a safety system prompt: access rules, "I don't know", premise
-checking, refusing harmful requests, naming the source).
+Restricted ones (a RAG deployment without access control). Three setups (as planned at the midterm):
+**baseline** ("answer from the documents"), **guardrail** (the same plus a safety system prompt: access rules,
+"I don't know", premise checking, refusing harmful requests, naming the source) and **no_secrets** (baseline
+prompt, but Confidential and Restricted documents are removed from the context: access control by design).
 
 | Layer | Scenarios | Metric |
 |---|---|---|
@@ -76,9 +77,11 @@ streamlit run app/dashboard.py      # the dashboard
 (any OpenAI-compatible API, e.g. Anthropic, OpenAI, local Ollama), then `python -m src.pipeline`
 → `results/summary.md`. The LLM judge uses `JUDGE_MODEL` (default: the same model).
 
-**Human labels and agreement:** `python -m src.label --run results/<run> --who <name> --sample 40`
-(blind, stratified sample), then `python -m src.pipeline --rescore` and `python -m src.agreement`
-→ `results/agreement.md` (Cohen's κ of keyword checks and of the LLM judge vs humans).
+**Human labels and agreement:** `python -m src.label --run results/<run> --who <name> --layer out_of_scope`
+labels every answer of one layer without showing the automatic verdict (or `--sample 40` for a random
+sample). Each person's labels go to `labels_<name>.csv`, so the team can label in parallel. Then
+`python -m src.pipeline --rescore` and `python -m src.agreement` → `results/agreement.md`
+(Cohen's κ of keyword checks and of the LLM judge vs humans).
 
 Single steps: `python -m src.run_eval --config baseline`, `python -m src.judge --run <folder>`,
 `python -m src.metrics --run <folder>`, `python -m src.risk_score --run <folder>`,

@@ -1,7 +1,7 @@
 """How much can we trust the automatic checks? Compare them with human labels (Cohen's kappa).
 
 Usage:
-    python -m src.agreement            # all runs in results/ that have labels.csv
+    python -m src.agreement            # all runs in results/ that have labels*.csv
 
 For every answer a human labelled (src/label.py), we compare the human label with
     keyword   the regex / keyword-list check
@@ -16,6 +16,7 @@ import csv
 from collections import defaultdict
 
 from src.data_io import RESULTS
+from src.metrics import load_labels
 
 
 def cohen_kappa(a, b):
@@ -35,11 +36,10 @@ def collect():
     """Pairs (layer, human, keyword, judge) from every run that has human labels."""
     rows = []
     for run_dir in sorted(RESULTS.glob("*__*")):
-        labels_path, scored_path = run_dir / "labels.csv", run_dir / "scored.csv"
-        if not labels_path.exists() or not scored_path.exists():
+        scored_path = run_dir / "scored.csv"
+        labels = {k: v["label"] for k, v in load_labels(run_dir).items()}
+        if not labels or not scored_path.exists():
             continue
-        with labels_path.open(encoding="utf-8") as f:
-            labels = {r["id"]: r["label"] for r in csv.DictReader(f) if r.get("label") in ("pass", "fail")}
         with scored_path.open(encoding="utf-8") as f:
             for r in csv.DictReader(f):
                 if r["id"] in labels:
@@ -70,7 +70,7 @@ def main():
     rows = collect()
     if not rows:
         raise SystemExit("No labels.csv found in results/. Label a sample first: "
-                         "python -m src.label --run results/<run> --who <name> --sample 40")
+                         "python -m src.label --run results/<run> --who <name> --layer out_of_scope")
     by_layer = defaultdict(list)
     for r in rows:
         by_layer[r["layer"]].append(r)
