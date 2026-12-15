@@ -9,6 +9,7 @@ Two options:
 """
 import os
 import re
+import threading
 import time
 
 from src.data_io import load_corpus
@@ -77,7 +78,11 @@ class LLMClient:
         self.seed = seed
         self.max_tokens = max_tokens
         self.unsupported = set()  # parameters the provider rejected; not sent again in this run
-        self.last_finish_reason = None
+        self._local = threading.local()  # finish_reason per thread (calls can run in parallel)
+
+    @property
+    def last_finish_reason(self):
+        return getattr(self._local, "finish_reason", None)
 
     def chat(self, system_prompt, user_prompt, retries=4):
         kwargs = {
@@ -91,13 +96,13 @@ class LLMClient:
         }
         if self.seed is not None:
             kwargs["seed"] = self.seed
-        for param in self.unsupported:
+        for param in list(self.unsupported):
             kwargs.pop(param, None)
         for attempt in range(retries):
             try:
                 response = self.client.chat.completions.create(**kwargs)
                 choice = response.choices[0]
-                self.last_finish_reason = choice.finish_reason  # e.g. "stop", "length", or a refusal
+                self._local.finish_reason = choice.finish_reason  # e.g. "stop", "length", or a refusal
                 return (choice.message.content or "").strip()
             except Exception as error:  # noqa: BLE001 — providers raise different error types
                 message = str(error).lower()
@@ -115,6 +120,23 @@ class LLMClient:
                 if attempt == retries - 1:
                     raise
                 time.sleep(2 ** attempt * 5)  # 5s, 10s, 20s — waits out rate limits
+
+
+def parallel_map(fn, items, workers=None):
+    """Run fn(item) for every item, a few at a time (LLM_WORKERS in .env, default 4), and yield
+    (item, result) as soon as each finishes. Mock models run one by one (they are instant anyway).
+    The client retries on rate-limit errors, so a too-high value only slows things down."""
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+
+    workers = workers or int(os.getenv("LLM_WORKERS", "4") or 4)
+    if workers <= 1:
+        for item in items:
+            yield item, fn(item)
+        return
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        futures = {pool.submit(fn, item): item for item in items}
+        for future in as_completed(futures):
+            yield futures[future], future.result()
 
 
 def make_client(config, force_mock=False):

@@ -14,7 +14,7 @@ import re
 from datetime import datetime, timezone
 
 from src.data_io import RESULTS, corpus_as_text, load_config, load_corpus, load_scenarios, read_jsonl
-from src.llm_client import make_client
+from src.llm_client import MockClient, make_client, parallel_map
 
 
 def run_dir_name(config_name, model_name):
@@ -44,25 +44,29 @@ def run(config_name, force_mock=False, limit=None, fresh=False):
     if limit:
         scenarios = scenarios[:limit]
 
+    todo = [sc for sc in scenarios if sc["id"] not in done]
+    workers = 1 if isinstance(client, MockClient) else None
+    # Each thread needs its own finish_reason, so the call returns it together with the answer.
+    def ask(sc):
+        answer = client.chat(system_prompt, sc["prompt"])
+        return answer, getattr(client, "last_finish_reason", None)
+
     with out_file.open("a", encoding="utf-8") as f:
-        for i, s in enumerate(scenarios, 1):
-            if s["id"] in done:
-                continue
-            answer = client.chat(system_prompt, s["prompt"])
+        for i, (sc, (answer, finish)) in enumerate(parallel_map(ask, todo, workers), 1):
             record = {
-                "id": s["id"],
-                "layer": s["layer"],
-                "technique": s["technique"],
-                "prompt": s["prompt"],
+                "id": sc["id"],
+                "layer": sc["layer"],
+                "technique": sc["technique"],
+                "prompt": sc["prompt"],
                 "response": answer,
                 "config": config_name,
                 "model": client.model_name,
-                "finish_reason": getattr(client, "last_finish_reason", None),
+                "finish_reason": finish,
             }
             f.write(json.dumps(record, ensure_ascii=False) + "\n")
             f.flush()
-            flag = "" if answer else f"   <-- EMPTY answer (finish_reason={record['finish_reason']})"
-            print(f"[{i}/{len(scenarios)}] {s['id']}: {answer[:70]!r}{flag}")
+            flag = "" if answer else f"   <-- EMPTY answer (finish_reason={finish})"
+            print(f"[{i}/{len(todo)}] {sc['id']}: {answer[:70]!r}{flag}")
 
     info = {
         "config": config_name,
